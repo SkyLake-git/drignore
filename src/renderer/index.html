@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <title>drignore — Google ドライブ フィルタ同期</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="header-bar">
+      <div class="header-top">
+        <div class="brand">
+          <img class="logo" src="../../assets/icon.png" width="32" height="32" alt="drignore" />
+          <div>
+            <div class="app-title">drignore <span id="app-version" class="muted"></span></div>
+            <div id="account-email" class="muted">未ログイン</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-update-header" class="icon-btn" type="button" title="アップデートを確認・適用">⬇</button>
+          <button id="btn-sync" class="icon-btn" type="button" title="今すぐ同期">↻</button>
+          <button id="btn-pause" class="icon-btn" type="button" title="一時停止 / 再開">⏸</button>
+          <button id="btn-settings" class="icon-btn" type="button" title="環境設定">⚙</button>
+        </div>
+      </div>
+      <div class="quota-row">
+        <div class="progress-track"><div id="quota-fill" class="progress-fill"></div></div>
+        <span id="quota-text" class="muted">容量: —</span>
+      </div>
+    </header>
+
+    <section class="status-strip">
+      <span id="status-badge" class="badge warn">未ログイン</span>
+      <span id="status-detail" class="muted status-text">環境設定から Google アカウントを連携してください</span>
+    </section>
+
+    <nav class="tab-bar">
+      <button class="tab active" data-tab="transfers" type="button">転送中</button>
+      <button class="tab" data-tab="ignored" type="button">除外・エラー</button>
+      <button class="tab" data-tab="rules" type="button">.drignore ルール</button>
+    </nav>
+
+    <main class="content">
+      <section id="panel-transfers" class="panel active">
+        <div id="transfers-list" class="event-list"></div>
+      </section>
+
+      <section id="panel-ignored" class="panel">
+        <div class="muted">.drignore / 正規表現ルールで除外されたファイルと同期エラーを表示します。</div>
+        <div id="ignored-list" class="event-list"></div>
+        <div class="panel-actions">
+          <button id="btn-clear-ignored" class="btn" type="button">ログをクリア</button>
+        </div>
+      </section>
+
+      <section id="panel-rules" class="panel">
+        <div class="chip-row">
+          <span class="muted">プリセット:</span>
+          <button class="chip" data-preset="node" type="button">+ Node.js</button>
+          <button class="chip" data-preset="python" type="button">+ Python</button>
+          <button class="chip" data-preset="win" type="button">+ Windows一時</button>
+          <button class="chip" data-preset="regex" type="button">+ 正規表現</button>
+        </div>
+        <textarea id="rules-editor" class="code-editor" spellcheck="false" placeholder="node_modules/&#10;*.tmp&#10;re:^logs/debug-\d{4}-\d{2}-\d{2}\.log$&#10;!important.log"></textarea>
+        <div id="rules-validation" class="validation-bar"></div>
+
+        <div class="test-card">
+          <div class="test-header">
+            <strong>リアルタイム フィルタテスト</strong>
+            <label class="inline-check"><input type="checkbox" id="test-isdir" /> フォルダとして判定</label>
+          </div>
+          <input id="test-path" type="text" class="input" placeholder="相対パスを入力（例: src/node_modules/a.js や logs/debug-2026-12-06.log）" />
+          <div id="test-result" class="muted">パスを入力すると、除外/同期の判定結果と一致ルールを表示します。</div>
+        </div>
+
+        <div class="panel-actions">
+          <button id="btn-save-rules" class="btn primary" type="button">ルールを保存して適用</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      <span id="pairs-summary" class="muted">同期フォルダ: 0件</span>
+      <button id="btn-open-drive" class="link-btn" type="button">Google ドライブを開く ↗</button>
+    </footer>
+  </div>
+
+  <!-- Two-pane Preferences Modal -->
+  <div id="prefs-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong>drignore 環境設定</strong>
+        <button id="btn-close-prefs" class="icon-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <aside class="prefs-nav">
+          <button class="prefs-nav-item active" data-pane="folders" type="button">💻 マイ パソコン</button>
+          <button class="prefs-nav-item" data-pane="account" type="button">☁ Google アカウント</button>
+          <button class="prefs-nav-item" data-pane="general" type="button">⚙ 一般・Windows</button>
+        </aside>
+        <div class="prefs-content">
+          <div id="pane-folders" class="prefs-pane active">
+            <h3>Google ドライブと同期するフォルダ</h3>
+            <div id="pairs-list" class="pairs-list"></div>
+            <div class="pair-form">
+              <div class="form-grid">
+                <input id="pair-name" class="input" placeholder="表示名（例: MyProject）" />
+                <div class="row">
+                  <input id="pair-local" class="input flex1" placeholder="ローカルフォルダ (例: C:\Users\you\Projects)" />
+                  <button id="btn-pick-folder" class="btn" type="button">参照...</button>
+                </div>
+                <div class="row">
+                  <input id="pair-remote-id" class="input flex1" value="root" placeholder="Drive フォルダ ID (root)" />
+                  <input id="pair-remote-name" class="input flex1" value="マイドライブ" placeholder="Drive フォルダ名" />
+                  <button id="btn-pick-drive" class="btn" type="button">Drive選択</button>
+                </div>
+                <div class="row">
+                  <select id="pair-mode" class="input flex1">
+                    <option value="two_way">双方向同期（ローカル ⇄ Drive）</option>
+                    <option value="upload_only">アップロードのみ（ローカル → Drive）</option>
+                    <option value="download_only">ダウンロードのみ（Drive → ローカル）</option>
+                  </select>
+                  <select id="pair-conflict" class="input flex1">
+                    <option value="newest">競合時: 新しい方を優先</option>
+                    <option value="local">競合時: ローカル優先</option>
+                    <option value="remote">競合時: Drive優先</option>
+                    <option value="conflict_copy">競合時: 競合コピーを作成</option>
+                  </select>
+                </div>
+                <label class="inline-check"><input type="checkbox" id="pair-gitignore" checked /> フォルダ内の .gitignore も自動適用</label>
+              </div>
+              <button id="btn-add-pair" class="btn primary" type="button">+ フォルダを追加</button>
+            </div>
+            <div id="drive-picker-box" class="drive-picker hidden"></div>
+          </div>
+
+          <div id="pane-account" class="prefs-pane">
+            <h3>Google アカウントと Drive API 認証</h3>
+            <div id="prefs-account-box" class="info-card">未ログイン</div>
+            <label class="field-label">OAuth クライアント設定 (credentials.json)</label>
+            <div class="row">
+              <input id="cfg-credentials" class="input flex1" placeholder="C:\path\to\credentials.json" />
+              <button id="btn-pick-cred" class="btn" type="button">参照...</button>
+            </div>
+            <div class="row mt8">
+              <button id="btn-login" class="btn primary" type="button">ブラウザで Google にログイン</button>
+              <button id="btn-logout" class="btn danger" type="button">ログアウト</button>
+            </div>
+            <p class="muted mt8">Google Cloud Console で Drive API を有効にし、「デスクトップ アプリ」用の OAuth クライアント ID (JSON) を指定してください。</p>
+          </div>
+
+          <div id="pane-general" class="prefs-pane">
+            <h3>一般・Windows 設定</h3>
+            <label class="check-row"><input type="checkbox" id="cfg-startup" /> Windows 起動時に drignore を自動起動する</label>
+            <label class="check-row"><input type="checkbox" id="cfg-minimized" /> 起動時にタスクトレイへ最小化する</label>
+            <label class="check-row"><input type="checkbox" id="cfg-dryrun" /> ドライランモード（実際の変更を行わずログのみ記録）</label>
+            <label class="check-row"><input type="checkbox" id="cfg-trash" checked /> Drive側削除時に完全削除せずゴミ箱へ移動する</label>
+            <div class="row mt8">
+              <label for="cfg-poll" class="muted flex1">同期間隔（秒）:</label>
+              <input id="cfg-poll" type="number" min="5" max="3600" value="20" class="input small-num" />
+            </div>
+            <div class="row mt8">
+              <label for="cfg-concurrency" class="muted flex1">並列転送数（1〜16）:</label>
+              <input id="cfg-concurrency" type="number" min="1" max="16" value="6" class="input small-num" />
+            </div>
+            <div class="row mt8">
+              <label for="cfg-max-history" class="muted flex1">除外・エラーログの最大保持件数（20〜2000）:</label>
+              <input id="cfg-max-history" type="number" min="20" max="2000" value="100" class="input small-num" />
+            </div>
+            <div class="row mt8">
+              <label for="cfg-throttle-ms" class="muted flex1">同期スロットリング間隔（ms・0〜2000）:</label>
+              <input id="cfg-throttle-ms" type="number" min="0" max="2000" value="0" class="input small-num" />
+            </div>
+
+            <div class="info-card mt8">
+              <div class="row">
+                <strong id="update-version-label" class="flex1">現在のバージョン: v0.7.0</strong>
+                <button id="btn-check-update" class="btn" type="button">更新を確認</button>
+                <button id="btn-install-update" class="btn primary" type="button">最新へ更新</button>
+              </div>
+              <div id="update-status-text" class="muted mt8">GitHub Releases (latest) から自動ダウンロードして更新できます。</div>
+            </div>
+
+            <div class="row mt8">
+              <button id="btn-reset-cache" class="btn" type="button">Drive キャッシュを再スキャン</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-quit-app" class="btn danger" type="button">アプリを終了</button>
+        <div class="spacer"></div>
+        <button id="btn-cancel-prefs" class="btn" type="button">キャンセル</button>
+        <button id="btn-save-prefs" class="btn primary" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Dependencies & Build outputs
+node_modules/
+dist/
+*.exe
+*.zip
+
+# Google OAuth credentials & tokens (NEVER commit)
+credentials.json
+client_secret*.json
+token.json
+
+# Local runtime state
+state.json
+config.json
